@@ -2662,12 +2662,12 @@ impl App {
                     self.select_picker_item();
                 }
             }
-            KeyCode::Up | KeyCode::Char('k') => {
+            KeyCode::Up => {
                 if count > 0 && picker.selected > 0 {
                     picker.selected -= 1;
                 }
             }
-            KeyCode::Down | KeyCode::Char('j') => {
+            KeyCode::Down => {
                 if count > 0 && picker.selected + 1 < count {
                     picker.selected += 1;
                 }
@@ -3384,6 +3384,47 @@ mod tests {
         let g = app.store.group_by_name("Analysts").unwrap();
         assert!(g.members.contains(&"u2".to_string()));
         assert!(app.store.is_dirty("c1"));
+    }
+
+    #[test]
+    fn picker_typing_accepts_hjkl_and_arrows_navigate() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_with(
+            &dir,
+            vec![
+                user("u1", "alice"),
+                user("u2", "jane"),
+                user("u3", "kaleb"),
+                user("u4", "henry"),
+                user("u5", "liam"),
+            ],
+            vec![],
+            |store| {
+                store.create_group("Analysts").unwrap();
+            },
+        );
+        app.page = Page::Groups;
+        app.sidebar_focused = false;
+        press(&mut app, KeyCode::Char('a'));
+
+        for c in "hjkl".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        let picker = app.picker.as_ref().unwrap();
+        assert_eq!(picker.query, "hjkl");
+        assert_eq!(picker.selected, 0);
+
+        for _ in 0..4 {
+            press(&mut app, KeyCode::Backspace);
+        }
+        press(&mut app, KeyCode::Down);
+        assert_eq!(app.picker.as_ref().unwrap().selected, 1);
+        press(&mut app, KeyCode::Up);
+        assert_eq!(app.picker.as_ref().unwrap().selected, 0);
+
+        press(&mut app, KeyCode::Char('j'));
+        assert_eq!(app.picker.as_ref().unwrap().query, "j");
+        assert_eq!(app.picker.as_ref().unwrap().selected, 0);
     }
 
     #[test]

@@ -158,7 +158,7 @@ fn render_picker(f: &mut Frame, app: &App, area: Rect) {
 
     f.render_widget(
         Paragraph::new(Span::styled(
-            " Type:Filter  j/k:Select  Enter:Choose  Esc:Cancel",
+            " Type:Filter  ↑/↓:Select  Enter:Choose  Esc:Cancel",
             app.palette.style_dim(),
         )),
         chunks[2],
