@@ -49,6 +49,9 @@ cargo build --release
 # binary: target/release/posit-access
 ```
 
+`posit-access` is a full-screen TUI and requires an interactive terminal. `posit-access
+--help` and `posit-access --version` work anywhere.
+
 Python packaging is available through `maturin`:
 
 ```bash

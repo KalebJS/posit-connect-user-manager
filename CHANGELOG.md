@@ -14,5 +14,5 @@
 
 ### Test
 
-- 114 unit, rendering, HTTP-client, and state-machine tests
+- 118 unit, rendering, HTTP-client, and state-machine tests
 - in-memory mock Connect server for end-to-end development
