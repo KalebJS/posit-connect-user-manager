@@ -1,3 +1,15 @@
+## 0.2.0 (2026-12-15)
+
+### Feat
+
+- add CLI help and version output
+- add posit-access TUI for managing Connect access
+
+### Fix
+
+- harden sync safety around owners and stale plans
+- satisfy newer clippy lints
+
 ## 0.1.0 (2026-12-15)
 
 ### Feat
