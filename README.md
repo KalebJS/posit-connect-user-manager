@@ -40,25 +40,20 @@ shown as **external** and are left alone.
 
 ## Install
 
-Requires a Rust toolchain.
+```bash
+uv tool install posit-connect-user-manager
+```
+
+Or from source (requires a Rust toolchain):
 
 ```bash
-cargo install --path .
+uv tool install git+https://github.com/KalebJS/posit-connect-user-manager
 # or
-cargo build --release
-# binary: target/release/posit-access
+cargo install --git https://github.com/KalebJS/posit-connect-user-manager
 ```
 
 `posit-access` is a full-screen TUI and requires an interactive terminal. `posit-access
 --help` and `posit-access --version` work anywhere.
-
-Python packaging is available through `maturin`:
-
-```bash
-uv tool install .
-# or
-maturin build --release
-```
 
 ## Getting started
 
