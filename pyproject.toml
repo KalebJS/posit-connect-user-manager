@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.0,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "posit-connect-user-manager"
+version = "0.1.0"
+description = "TUI for managing Posit Connect users, local groups, and content access"
+readme = "README.md"
+requires-python = ">=3.8"
+
+[tool.maturin]
+bindings = "bin"
+strip = true
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+tag_format = "$version"
+version_scheme = "pep440"
+version_provider = "pep621"
+update_changelog_on_bump = true
+major_version_zero = true
+version_files = [
+    "Cargo.toml:^version"
+]
+post_bump_hook = "cargo generate-lockfile && git add Cargo.lock && git commit -m 'chore: update Cargo.lock'"

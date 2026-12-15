@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Rust
+debug/
+target/
+**/*.rs.bk
+*.pdb
+
+# Python / maturin
+dist/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Editor
+.idea/
+.vscode/
