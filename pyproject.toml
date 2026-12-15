@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "posit-connect-user-manager"
-version = "0.3.0"
+version = "0.3.1"
 description = "TUI for managing Posit Connect users, local groups, and content access"
 license = { text = "MIT" }
 readme = "README.md"

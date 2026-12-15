@@ -1,3 +1,9 @@
+## 0.3.1 (2026-12-15)
+
+### Fix
+
+- **ui**: truncate long principals in live ACL view
+
 ## 0.3.0 (2026-12-15)
 
 ### Feat
