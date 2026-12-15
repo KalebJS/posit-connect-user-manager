@@ -46,69 +46,35 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
         items.push(ListItem::new(Line::from(Span::styled(message, style))));
     }
 
-    for (vis_idx, &app_idx) in visible.iter().enumerate() {
-        let entry = &app.apps[app_idx];
-        let item = &entry.item;
-        let expanded = app.expanded_apps.contains(&item.guid);
-        let dirty = app.store.is_dirty(&item.guid);
-        let views = app.assignment_views(&item.guid);
-        let group_count = views
-            .iter()
-            .filter(|v| v.kind == AssignmentKind::Group)
-            .count();
-        let user_count = views
-            .iter()
-            .filter(|v| v.kind == AssignmentKind::User)
-            .count();
-        let selected_top = focused
-            && app.apps_cursor.selected == vis_idx
-            && app.apps_cursor.sub_selected.is_none();
+    let (mine, other): (Vec<usize>, Vec<usize>) = visible
+        .iter()
+        .copied()
+        .partition(|&idx| app.apps[idx].item.is_owner_or_contributor());
 
-        items.push(ListItem::new(top_line(
+    let mut vis_idx = 0;
+    if !mine.is_empty() {
+        items.push(section_row(
             app,
-            item,
-            selected_top,
-            expanded,
-            dirty,
-            group_count,
-            user_count,
-        )));
-
-        if expanded {
-            if views.is_empty() {
-                items.push(ListItem::new(Line::from(Span::styled(
-                    "      (no local assignments)",
-                    app.palette.style_dim(),
-                ))));
-            } else {
-                for (sub_idx, view) in views.iter().enumerate() {
-                    let selected_sub = focused
-                        && app.apps_cursor.selected == vis_idx
-                        && app.apps_cursor.sub_selected == Some(sub_idx);
-                    let detail = if view.kind == AssignmentKind::Group {
-                        format!("  ({})", view.detail)
-                    } else {
-                        String::new()
-                    };
-                    let text = format!(
-                        "      {:<9} {:<6} {}{}",
-                        view.assignment.role,
-                        view.kind.label(),
-                        view.label,
-                        detail
-                    );
-                    let style = if selected_sub {
-                        app.palette.style_selected()
-                    } else {
-                        match role_rank(&view.assignment.role) {
-                            3 => app.palette.style_accent(),
-                            2 => app.palette.style_border(),
-                            _ => app.palette.style_normal(),
-                        }
-                    };
-                    items.push(ListItem::new(Line::from(Span::styled(text, style))));
-                }
-            }
+            format!(
+                "  ── My applications (owner/contributor) ({}) ──",
+                mine.len()
+            ),
+        ));
+        for &app_idx in &mine {
+            push_app_items(&mut items, app, app_idx, vis_idx, focused);
+            vis_idx += 1;
+        }
+    }
+    if !other.is_empty() {
+        if !mine.is_empty() {
+            items.push(section_row(
+                app,
+                format!("  ── Other applications ({}) ──", other.len()),
+            ));
+        }
+        for &app_idx in &other {
+            push_app_items(&mut items, app, app_idx, vis_idx, focused);
+            vis_idx += 1;
         }
     }
 
@@ -132,6 +98,81 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
         state.select(Some(app.apps_flat_index()));
     }
     f.render_stateful_widget(list, area, &mut state);
+}
+
+fn section_row(app: &App, label: String) -> ListItem<'static> {
+    ListItem::new(Line::from(Span::styled(label, app.palette.style_header())))
+}
+
+fn push_app_items(
+    items: &mut Vec<ListItem>,
+    app: &App,
+    app_idx: usize,
+    vis_idx: usize,
+    focused: bool,
+) {
+    let entry = &app.apps[app_idx];
+    let item = &entry.item;
+    let expanded = app.expanded_apps.contains(&item.guid);
+    let dirty = app.store.is_dirty(&item.guid);
+    let views = app.assignment_views(&item.guid);
+    let group_count = views
+        .iter()
+        .filter(|v| v.kind == AssignmentKind::Group)
+        .count();
+    let user_count = views
+        .iter()
+        .filter(|v| v.kind == AssignmentKind::User)
+        .count();
+    let selected_top =
+        focused && app.apps_cursor.selected == vis_idx && app.apps_cursor.sub_selected.is_none();
+
+    items.push(ListItem::new(top_line(
+        app,
+        item,
+        selected_top,
+        expanded,
+        dirty,
+        group_count,
+        user_count,
+    )));
+
+    if expanded {
+        if views.is_empty() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "      (no local assignments)",
+                app.palette.style_dim(),
+            ))));
+        } else {
+            for (sub_idx, view) in views.iter().enumerate() {
+                let selected_sub = focused
+                    && app.apps_cursor.selected == vis_idx
+                    && app.apps_cursor.sub_selected == Some(sub_idx);
+                let detail = if view.kind == AssignmentKind::Group {
+                    format!("  ({})", view.detail)
+                } else {
+                    String::new()
+                };
+                let text = format!(
+                    "      {:<9} {:<6} {}{}",
+                    view.assignment.role,
+                    view.kind.label(),
+                    view.label,
+                    detail
+                );
+                let style = if selected_sub {
+                    app.palette.style_selected()
+                } else {
+                    match role_rank(&view.assignment.role) {
+                        3 => app.palette.style_accent(),
+                        2 => app.palette.style_border(),
+                        _ => app.palette.style_normal(),
+                    }
+                };
+                items.push(ListItem::new(Line::from(Span::styled(text, style))));
+            }
+        }
+    }
 }
 
 fn top_line(

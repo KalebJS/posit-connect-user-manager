@@ -829,8 +829,8 @@ mod tests {
     use super::*;
     use crate::api::types::{ContentItem, Permission, User};
     use crate::app::{
-        AccessPickerState, Cursor, NameInputKind, NameInputState, PermissionsPopup, PickerItem,
-        PickerItemKind, PickerKind, PickerState, RolePickerState,
+        AccessPickerState, AppEntry, Cursor, NameInputKind, NameInputState, PermissionsPopup,
+        PickerItem, PickerItemKind, PickerKind, PickerState, RolePickerState,
     };
     use crate::config::Config;
     use crate::store::{LocalStore, ManagedPermission, Principal};
@@ -934,6 +934,30 @@ mod tests {
         assert!(text.contains("[pending]"), "{text}");
         assert!(text.contains("#Analysts"), "{text}");
         assert!(text.contains("owner"), "{text}");
+    }
+
+    #[test]
+    fn renders_owned_and_other_application_sections() {
+        let mut app = test_app();
+        app.apps[0].item.app_role = Some("owner".into());
+        app.apps.push(AppEntry {
+            item: content("c2", "Other App", "acl"),
+        });
+        app.apps[1].item.app_role = Some("viewer".into());
+        app.sort_apps();
+        app.page = crate::app::Page::Applications;
+
+        let text = render_to_text(&mut app);
+        let mine = text
+            .find("My applications (owner/contributor) (1)")
+            .unwrap();
+        let owned = text.find("Sales Dashboard").unwrap();
+        let other_header = text.find("Other applications (1)").unwrap();
+        let other = text.find("Other App").unwrap();
+        assert!(
+            mine < owned && owned < other_header && other_header < other,
+            "{text}"
+        );
     }
 
     #[test]

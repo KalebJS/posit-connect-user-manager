@@ -97,7 +97,6 @@ pub struct ContentItem {
     #[serde(default)]
     pub owner_guid: Option<String>,
     #[serde(default)]
-    #[allow(dead_code)]
     pub app_role: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
@@ -114,6 +113,16 @@ impl ContentItem {
 
     pub fn access_type(&self) -> &str {
         self.access_type.as_deref().unwrap_or("unknown")
+    }
+
+    /// Whether the configured API key has owner or contributor-level access.
+    pub fn is_owner_or_contributor(&self) -> bool {
+        self.app_role.as_deref().is_some_and(|role| {
+            matches!(
+                role.to_ascii_lowercase().as_str(),
+                "owner" | "editor" | "contributor"
+            )
+        })
     }
 
     pub fn search_text(&self) -> String {

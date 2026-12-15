@@ -17,7 +17,8 @@ applications, review a safe diff, and apply it.
 - **Groups** — define groups locally (`~/.config/posit-access/access.json`); no dependency
   on Posit Connect's native groups
 - **Applications** — assign a user or a local group to content with `viewer`, `reviewer`, or
-  `owner` (collaborator) access
+  `owner` (collaborator) access; apps where the API key is owner/contributor are grouped in a
+  top section
 - **Safe sync** — local edits are staged. `Ctrl+U` shows a diff of adds, updates, removals,
   and conflicts before anything changes in Connect
 - **Live ACL inspection** — `p` shows the permissions that actually exist on Connect and

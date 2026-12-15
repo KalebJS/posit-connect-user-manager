@@ -714,10 +714,10 @@ impl App {
 
     pub fn sort_apps(&mut self) {
         self.apps.sort_by(|a, b| {
-            // Keep archived content visible, but after active content.
-            a.item
-                .archived
-                .cmp(&b.item.archived)
+            // Keep owner/contributor content first, archived content last.
+            (!a.item.is_owner_or_contributor())
+                .cmp(&(!b.item.is_owner_or_contributor()))
+                .then_with(|| a.item.archived.cmp(&b.item.archived))
                 .then_with(|| {
                     a.item
                         .display_title()
@@ -931,7 +931,17 @@ impl App {
                 )
             })
             .collect();
-        flat_index(&rows, &self.apps_cursor)
+        let mine = visible
+            .iter()
+            .filter(|&&i| self.apps[i].item.is_owner_or_contributor())
+            .count();
+        let other = visible.len() - mine;
+        let headers_before = if self.apps_cursor.selected < mine {
+            usize::from(mine > 0)
+        } else {
+            usize::from(mine > 0 && other > 0) + usize::from(mine > 0 && other > 0)
+        };
+        flat_index(&rows, &self.apps_cursor) + headers_before
     }
 
     pub fn clamp_cursors(&mut self) {
@@ -4096,6 +4106,41 @@ mod tests {
         );
         assert_eq!(app.apps[0].item.guid, "c1");
         assert_eq!(app.apps[1].item.guid, "c2");
+    }
+
+    #[test]
+    fn sort_apps_puts_owned_and_contributor_apps_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut owned_archived = content("c1", "Alpha", "acl");
+        owned_archived.archived = true;
+        let owned = content("c4", "Zulu", "acl");
+        let mut other = content("c2", "Beta", "acl");
+        other.app_role = Some("viewer".into());
+        let mut other_archived = content("c3", "Gamma", "acl");
+        other_archived.app_role = Some("viewer".into());
+        other_archived.archived = true;
+
+        let app = app_with(
+            &dir,
+            vec![],
+            vec![owned_archived, other, other_archived, owned],
+            |_| {},
+        );
+        let guids: Vec<&str> = app.apps.iter().map(|a| a.item.guid.as_str()).collect();
+        assert_eq!(guids, vec!["c4", "c1", "c2", "c3"]);
+    }
+
+    #[test]
+    fn apps_flat_index_accounts_for_section_headers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mine = content("c1", "Mine", "acl");
+        let mut other = content("c2", "Other", "acl");
+        other.app_role = Some("viewer".into());
+        let mut app = app_with(&dir, vec![], vec![mine, other], |_| {});
+        app.apps_cursor.selected = 0;
+        assert_eq!(app.apps_flat_index(), 1);
+        app.apps_cursor.selected = 1;
+        assert_eq!(app.apps_flat_index(), 3);
     }
 
     #[test]

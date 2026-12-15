@@ -126,6 +126,7 @@ CONTENT = [
         "access_type": "acl",
         "archived": False,
         "owner_guid": USERS[0]["guid"],
+        "app_role": "owner",
     },
     {
         "guid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -134,6 +135,7 @@ CONTENT = [
         "access_type": "acl",
         "archived": False,
         "owner_guid": USERS[1]["guid"],
+        "app_role": "editor",
     },
     {
         "guid": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
@@ -142,6 +144,7 @@ CONTENT = [
         "access_type": "logged_in",
         "archived": False,
         "owner_guid": USERS[2]["guid"],
+        "app_role": "viewer",
     },
     {
         "guid": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
@@ -150,6 +153,7 @@ CONTENT = [
         "access_type": "acl",
         "archived": False,
         "owner_guid": USERS[0]["guid"],
+        "app_role": "owner",
     },
     {
         "guid": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
@@ -158,6 +162,7 @@ CONTENT = [
         "access_type": "all",
         "archived": False,
         "owner_guid": USERS[6]["guid"],
+        "app_role": "viewer",
     },
     {
         "guid": "ffffffff-ffff-4fff-8fff-ffffffffffff",
@@ -166,6 +171,7 @@ CONTENT = [
         "access_type": "acl",
         "archived": True,
         "owner_guid": USERS[2]["guid"],
+        "app_role": "editor",
     },
 ]
 
