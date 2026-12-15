@@ -12,7 +12,9 @@ use crate::api::types::{ContentItem, Permission, User};
 use crate::config::{default_access_path, Config};
 use crate::error::AppError;
 use crate::store::{LocalGroup, LocalStore, ManagedPermission, Principal, ROLE_OPTIONS};
-use crate::sync::{plan_app, AppPlan, PlanInput, SyncError, SyncOp, SyncOpKind, SyncPlan};
+use crate::sync::{
+    plan_app, AppPlan, ConflictKind, PlanInput, SyncError, SyncOp, SyncOpKind, SyncPlan,
+};
 use crate::ui::theme::Palette;
 use crate::util::{expand_tilde, normalize_server_url};
 
@@ -217,6 +219,9 @@ pub struct PermissionsPopup {
 #[derive(Debug, Clone)]
 pub enum SyncState {
     Planning,
+    /// Re-fetching Connect permissions before applying, to make sure the plan
+    /// the user reviewed is still accurate.
+    Revalidating(SyncPlan),
     Ready(SyncPlan),
     Applying {
         plan: SyncPlan,
@@ -266,6 +271,7 @@ pub enum AppEvent {
     SyncPlanReady {
         generation: u64,
         plan: SyncPlan,
+        revalidate: bool,
     },
     SyncOpComplete {
         op: SyncOp,
@@ -308,6 +314,8 @@ pub struct App {
     pub access_picker: Option<AccessPickerState>,
     pub name_input: Option<NameInputState>,
     pub confirm: Option<PendingAction>,
+    /// Typed phrase for the public-access confirmation.
+    pub confirm_typed: String,
     pub permissions_popup: Option<PermissionsPopup>,
 
     pub sync_state: Option<SyncState>,
@@ -402,6 +410,7 @@ impl App {
             access_picker: None,
             name_input: None,
             confirm: None,
+            confirm_typed: String::new(),
             permissions_popup: None,
             sync_state: None,
             sync_generation: 0,
@@ -675,8 +684,12 @@ impl App {
                     );
                 }
             },
-            AppEvent::SyncPlanReady { generation, plan } => {
-                self.handle_sync_plan_ready(generation, plan);
+            AppEvent::SyncPlanReady {
+                generation,
+                plan,
+                revalidate,
+            } => {
+                self.handle_sync_plan_ready(generation, plan, revalidate);
             }
             AppEvent::SyncOpComplete { op, result } => {
                 self.handle_sync_op_complete(op, result);
@@ -1473,7 +1486,7 @@ impl App {
             )
         };
         let affected_apps = self.store.apps_with_group(&group_id).len();
-        self.confirm = Some(PendingAction::RemoveGroupMember {
+        self.set_confirm(PendingAction::RemoveGroupMember {
             group_id,
             group_name,
             user_guid,
@@ -1490,7 +1503,7 @@ impl App {
         let group_name = group.name.clone();
         let member_count = group.members.len();
         let assignment_count = self.store.apps_with_group(&group_id).len();
-        self.confirm = Some(PendingAction::DeleteGroup {
+        self.set_confirm(PendingAction::DeleteGroup {
             group_id,
             group_name,
             member_count,
@@ -1505,7 +1518,7 @@ impl App {
         let Some(app) = self.selected_app() else {
             return;
         };
-        self.confirm = Some(PendingAction::RemoveAssignment {
+        self.set_confirm(PendingAction::RemoveAssignment {
             content_guid: app.item.guid.clone(),
             content_label: app.item.display_title().to_string(),
             principal: view.assignment.principal.clone(),
@@ -1519,6 +1532,7 @@ impl App {
         let Some(action) = self.confirm.take() else {
             return;
         };
+        self.confirm_typed.clear();
         match action {
             PendingAction::RemoveGroupMember {
                 group_id,
@@ -1670,6 +1684,7 @@ impl App {
                 content_guid: content_guid.clone(),
                 content_label: entry.item.display_title().to_string(),
                 access_type: entry.item.access_type().to_string(),
+                owner_guid: entry.item.owner_guid.clone(),
                 desired: self.store.desired_permissions(&content_guid),
                 managed: self.store.managed_for(&content_guid).to_vec(),
                 known_users: known_users.clone(),
@@ -1722,12 +1737,20 @@ impl App {
             return;
         }
 
-        self.sync_generation += 1;
-        let generation = self.sync_generation;
         self.sync_failed.clear();
         self.sync_error_messages.clear();
         self.sync_state = Some(SyncState::Planning);
+        self.spawn_plan_task(inputs, errors, false);
+    }
 
+    fn spawn_plan_task(
+        &mut self,
+        inputs: Vec<PlanInput>,
+        errors: Vec<SyncError>,
+        revalidate: bool,
+    ) {
+        self.sync_generation += 1;
+        let generation = self.sync_generation;
         let client = ConnectClient::new(&self.config.server_url, &self.config.api_key);
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -1768,17 +1791,82 @@ impl App {
                     .to_lowercase()
                     .cmp(&b.content_label.to_lowercase())
             });
-            let _ = tx.send(AppEvent::SyncPlanReady { generation, plan }).await;
+            let _ = tx
+                .send(AppEvent::SyncPlanReady {
+                    generation,
+                    plan,
+                    revalidate,
+                })
+                .await;
         });
     }
 
-    fn handle_sync_plan_ready(&mut self, generation: u64, mut plan: SyncPlan) {
-        if generation != self.sync_generation
-            || !matches!(self.sync_state, Some(SyncState::Planning))
-        {
+    fn handle_sync_plan_ready(&mut self, generation: u64, plan: SyncPlan, revalidate: bool) {
+        if generation != self.sync_generation {
             return;
         }
 
+        if revalidate {
+            let original = match self.sync_state.take() {
+                Some(SyncState::Revalidating(original)) => original,
+                other => {
+                    self.sync_state = other;
+                    return;
+                }
+            };
+
+            if plans_equivalent(&original, &plan) {
+                self.absorb_plan_side_effects(&plan);
+                self.start_apply(plan);
+            } else {
+                self.finish_plan_review(
+                    plan,
+                    Some(
+                        "Connect permissions changed while you were reviewing; review the updated plan.",
+                    ),
+                );
+            }
+        } else {
+            if !matches!(self.sync_state, Some(SyncState::Planning)) {
+                return;
+            }
+            self.finish_plan_review(plan, None);
+        }
+    }
+
+    fn finish_plan_review(&mut self, mut plan: SyncPlan, override_status: Option<&str>) {
+        self.absorb_plan_side_effects(&plan);
+        let release_count: usize = plan.apps.iter().map(|a| a.releases.len()).sum();
+
+        if plan.is_empty() {
+            self.sync_state = None;
+            if let Some(status) = override_status {
+                self.set_status(status.to_string(), StatusLevel::Info);
+            } else {
+                let message = if release_count > 0 {
+                    format!(
+                        "Everything is in sync (cleaned up {} stale ledger entr{}).",
+                        release_count,
+                        if release_count == 1 { "y" } else { "ies" }
+                    )
+                } else {
+                    "Everything is in sync.".to_string()
+                };
+                self.set_status(message, StatusLevel::Success);
+            }
+            return;
+        }
+
+        // The plan is already sorted; keep only rows that need attention.
+        plan.apps
+            .retain(|app| app.has_changes() || app.has_conflicts());
+        self.sync_state = Some(SyncState::Ready(plan));
+        if let Some(status) = override_status {
+            self.set_status(status.to_string(), StatusLevel::Info);
+        }
+    }
+
+    fn absorb_plan_side_effects(&mut self, plan: &SyncPlan) {
         // Ledger entries for permissions deleted or changed outside the tool
         // are safe to drop without contacting Connect.
         for app in &plan.apps {
@@ -1795,31 +1883,10 @@ impl App {
                 self.store.clear_dirty(&app.content_guid);
             }
         }
-        let release_count: usize = plan.apps.iter().map(|a| a.releases.len()).sum();
         self.save_store();
-
-        if plan.is_empty() {
-            self.sync_state = None;
-            let message = if release_count > 0 {
-                format!(
-                    "Everything is in sync (cleaned up {} stale ledger entr{}).",
-                    release_count,
-                    if release_count == 1 { "y" } else { "ies" }
-                )
-            } else {
-                "Everything is in sync.".to_string()
-            };
-            self.set_status(message, StatusLevel::Success);
-            return;
-        }
-
-        // The plan is already sorted; keep it for the confirmation modal.
-        plan.apps
-            .retain(|app| app.has_changes() || app.has_conflicts());
-        self.sync_state = Some(SyncState::Ready(plan));
     }
 
-    pub fn execute_sync(&mut self) {
+    fn request_apply(&mut self) {
         let plan = match self.sync_state.take() {
             Some(SyncState::Ready(plan)) => plan,
             other => {
@@ -1828,6 +1895,44 @@ impl App {
             }
         };
 
+        if !plan.has_changes() {
+            let had_conflicts = plan.has_conflicts();
+            let had_errors = plan.has_errors();
+            self.sync_state = None;
+            if had_conflicts || had_errors {
+                self.set_status(
+                    "No changes applied — resolve the conflicts/errors first.".into(),
+                    StatusLevel::Error,
+                );
+            } else {
+                self.set_status("No changes to apply.".into(), StatusLevel::Info);
+            }
+            return;
+        }
+
+        self.start_revalidation(plan);
+    }
+
+    fn start_revalidation(&mut self, plan: SyncPlan) {
+        let (inputs, errors) = self.build_plan_inputs();
+        if inputs.is_empty() {
+            self.finish_plan_review(
+                SyncPlan {
+                    apps: Vec::new(),
+                    errors,
+                },
+                None,
+            );
+            return;
+        }
+
+        self.sync_failed.clear();
+        self.sync_error_messages.clear();
+        self.sync_state = Some(SyncState::Revalidating(plan));
+        self.spawn_plan_task(inputs, errors, true);
+    }
+
+    fn start_apply(&mut self, plan: SyncPlan) {
         let mut ops = Vec::new();
         for app in &plan.apps {
             ops.extend(app.adds.iter().cloned());
@@ -2061,9 +2166,20 @@ impl App {
                     }
                     return;
                 }
+                SyncState::Revalidating(_) => {
+                    if key.code == KeyCode::Esc {
+                        self.sync_generation += 1;
+                        self.sync_state = None;
+                        self.set_status(
+                            "Apply cancelled — no changes applied.".into(),
+                            StatusLevel::Info,
+                        );
+                    }
+                    return;
+                }
                 SyncState::Ready(_) => {
                     match key.code {
-                        KeyCode::Enter | KeyCode::Char('y') => self.execute_sync(),
+                        KeyCode::Enter | KeyCode::Char('y') => self.request_apply(),
                         KeyCode::Esc | KeyCode::Char('n') => {
                             self.sync_state = None;
                             self.set_status(
@@ -2080,10 +2196,50 @@ impl App {
         }
 
         if self.confirm.is_some() {
-            match key.code {
-                KeyCode::Enter | KeyCode::Char('y') => self.execute_pending_action(),
-                KeyCode::Esc | KeyCode::Char('n') => self.confirm = None,
-                _ => {}
+            let requires_public_phrase = self
+                .confirm
+                .as_ref()
+                .map(|action| {
+                    matches!(
+                        action,
+                        PendingAction::SetAccessType { new, .. } if new == "all"
+                    )
+                })
+                .unwrap_or(false);
+
+            if requires_public_phrase {
+                match key.code {
+                    KeyCode::Esc => {
+                        self.confirm = None;
+                        self.confirm_typed.clear();
+                    }
+                    KeyCode::Backspace => {
+                        self.confirm_typed.pop();
+                    }
+                    KeyCode::Char(c) => {
+                        self.confirm_typed.push(c);
+                    }
+                    KeyCode::Enter => {
+                        if self.confirm_typed.eq_ignore_ascii_case("public") {
+                            self.execute_pending_action();
+                        } else {
+                            self.set_status(
+                                "Type public and press Enter to confirm public access".into(),
+                                StatusLevel::Error,
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                match key.code {
+                    KeyCode::Enter | KeyCode::Char('y') => self.execute_pending_action(),
+                    KeyCode::Esc | KeyCode::Char('n') => {
+                        self.confirm = None;
+                        self.confirm_typed.clear();
+                    }
+                    _ => {}
+                }
             }
             return;
         }
@@ -2409,7 +2565,7 @@ impl App {
             )
         };
         let affected_apps = self.store.apps_with_group(&group_id).len();
-        self.confirm = Some(PendingAction::RemoveGroupMember {
+        self.set_confirm(PendingAction::RemoveGroupMember {
             group_id,
             group_name,
             user_guid,
@@ -2610,7 +2766,7 @@ impl App {
                     self.set_status("Access type unchanged".into(), StatusLevel::Info);
                     return;
                 }
-                self.confirm = Some(PendingAction::SetAccessType {
+                self.set_confirm(PendingAction::SetAccessType {
                     content_guid: state.content_guid,
                     content_label: state.content_label,
                     old: state.current,
@@ -2831,6 +2987,11 @@ impl App {
         }
     }
 
+    fn set_confirm(&mut self, action: PendingAction) {
+        self.confirm_typed.clear();
+        self.confirm = Some(action);
+    }
+
     fn clear_loaded_data(&mut self) {
         self.users.clear();
         self.apps.clear();
@@ -2846,6 +3007,8 @@ impl App {
         self.filter_query.clear();
         self.filter_editing = false;
         self.permissions_popup = None;
+        self.confirm = None;
+        self.confirm_typed.clear();
         self.sync_state = None;
         self.sync_generation += 1;
         self.pending_fetches = 0;
@@ -2954,6 +3117,77 @@ fn flat_index(rows: &[(String, usize, bool)], cursor: &Cursor) -> usize {
         }
     }
     0
+}
+
+/// Compare the actionable parts of two plans. Released ledger entries are
+/// intentionally ignored: they do not touch Connect and are safe to apply from
+/// either plan.
+fn plans_equivalent(a: &SyncPlan, b: &SyncPlan) -> bool {
+    type OpSignature = (String, u8, Option<String>, String, String);
+    type ConflictSignature = (String, String, u8, Option<String>, Option<String>);
+
+    fn op_signature(plan: &SyncPlan) -> Vec<OpSignature> {
+        let mut ops = Vec::new();
+        for app in &plan.apps {
+            for op in app
+                .adds
+                .iter()
+                .chain(app.updates.iter())
+                .chain(app.removes.iter())
+            {
+                let kind = match op.kind {
+                    SyncOpKind::Add => 0,
+                    SyncOpKind::Update => 1,
+                    SyncOpKind::Remove => 2,
+                };
+                ops.push((
+                    op.content_guid.clone(),
+                    kind,
+                    op.permission_id.clone(),
+                    op.principal_guid.clone(),
+                    op.role.clone(),
+                ));
+            }
+        }
+        ops.sort();
+        ops
+    }
+
+    fn conflict_signature(plan: &SyncPlan) -> Vec<ConflictSignature> {
+        let mut conflicts = Vec::new();
+        for app in &plan.apps {
+            for conflict in &app.conflicts {
+                let kind = match conflict.kind {
+                    ConflictKind::ExternalRoleLower => 0,
+                    ConflictKind::ManagedRoleChanged => 1,
+                    ConflictKind::MissingUser => 2,
+                };
+                conflicts.push((
+                    conflict.content_guid.clone(),
+                    conflict.principal_guid.clone(),
+                    kind,
+                    conflict.current_role.clone(),
+                    conflict.desired_role.clone(),
+                ));
+            }
+        }
+        conflicts.sort();
+        conflicts
+    }
+
+    fn error_signature(plan: &SyncPlan) -> Vec<(String, String)> {
+        let mut errors = plan
+            .errors
+            .iter()
+            .map(|error| (error.content_guid.clone(), error.message.clone()))
+            .collect::<Vec<_>>();
+        errors.sort();
+        errors
+    }
+
+    op_signature(a) == op_signature(b)
+        && conflict_signature(a) == conflict_signature(b)
+        && error_signature(a) == error_signature(b)
 }
 
 #[cfg(test)]
@@ -3356,6 +3590,40 @@ mod tests {
     }
 
     #[test]
+    fn public_access_confirmation_requires_typed_phrase() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_with(&dir, vec![], vec![content("c1", "Sales", "acl")], |_| {});
+        app.confirm = Some(PendingAction::SetAccessType {
+            content_guid: "c1".into(),
+            content_label: "Sales".into(),
+            old: "acl".into(),
+            new: "all".into(),
+        });
+        app.confirm_typed = "nope".into();
+
+        press(&mut app, KeyCode::Enter);
+        assert!(app.confirm.is_some());
+        assert!(app
+            .status_message
+            .as_ref()
+            .map(|(msg, _, _)| msg.contains("Type public"))
+            .unwrap_or(false));
+
+        app.confirm_typed.clear();
+        for c in "public".chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        assert_eq!(app.confirm_typed, "public");
+
+        press(&mut app, KeyCode::Backspace);
+        assert_eq!(app.confirm_typed, "publi");
+
+        press(&mut app, KeyCode::Esc);
+        assert!(app.confirm.is_none());
+        assert!(app.confirm_typed.is_empty());
+    }
+
+    #[test]
     fn filter_matches_user_fields_and_app_title() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app_with(
@@ -3457,6 +3725,7 @@ mod tests {
             content_guid: "c1".into(),
             content_label: "Sales".into(),
             access_type: "acl".into(),
+            owner_guid: Some("u1".into()),
             desired: Default::default(),
             managed: vec![],
             known_users: Some(app.user_labels.clone()),
@@ -3470,6 +3739,7 @@ mod tests {
                 apps: vec![plan],
                 errors: vec![],
             },
+            false,
         );
         assert!(app.sync_state.is_none());
         assert!(!app.store.is_dirty("c1"));
@@ -3480,10 +3750,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = app_with(
             &dir,
-            vec![user("u1", "alice")],
+            vec![user("u1", "alice"), user("u2", "bob")],
             vec![content("c1", "Sales", "acl")],
             |store| {
-                store.upsert_assignment("c1", Principal::user("u1"), "viewer");
+                // The content owner is u1; u2 is a regular user so the plan
+                // has a real add operation.
+                store.upsert_assignment("c1", Principal::user("u2"), "viewer");
             },
         );
         let (inputs, errors) = app.build_plan_inputs();
@@ -3497,8 +3769,98 @@ mod tests {
                 apps: vec![plan],
                 errors: vec![],
             },
+            false,
         );
         assert!(matches!(app.sync_state, Some(SyncState::Ready(_))));
+    }
+
+    fn plan_with_add(role: &str) -> SyncPlan {
+        SyncPlan {
+            apps: vec![AppPlan {
+                content_guid: "c1".into(),
+                content_label: "Sales".into(),
+                access_type: "acl".into(),
+                adds: vec![SyncOp {
+                    content_guid: "c1".into(),
+                    content_label: "Sales".into(),
+                    kind: SyncOpKind::Add,
+                    permission_id: None,
+                    principal_guid: "u1".into(),
+                    principal_label: "@alice".into(),
+                    role: role.into(),
+                    old_role: None,
+                    sources: vec!["Direct".into()],
+                }],
+                ..AppPlan::default()
+            }],
+            errors: vec![],
+        }
+    }
+
+    #[test]
+    fn plans_equivalent_compares_operations_and_conflicts() {
+        assert!(plans_equivalent(
+            &plan_with_add("viewer"),
+            &plan_with_add("viewer")
+        ));
+        assert!(!plans_equivalent(
+            &plan_with_add("viewer"),
+            &plan_with_add("owner")
+        ));
+
+        let mut conflicted = plan_with_add("viewer");
+        conflicted.apps[0]
+            .conflicts
+            .push(crate::sync::SyncConflict {
+                content_guid: "c1".into(),
+                content_label: "Sales".into(),
+                principal_guid: "u1".into(),
+                principal_label: "@alice".into(),
+                kind: ConflictKind::ExternalRoleLower,
+                current_role: Some("owner".into()),
+                desired_role: Some("viewer".into()),
+            });
+        assert!(!plans_equivalent(&plan_with_add("viewer"), &conflicted));
+    }
+
+    #[test]
+    fn revalidation_with_changed_plan_returns_to_review() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_with(
+            &dir,
+            vec![user("u1", "alice"), user("u2", "bob")],
+            vec![content("c1", "Sales", "acl")],
+            |store| {
+                store.upsert_assignment("c1", Principal::user("u2"), "viewer");
+            },
+        );
+        let (inputs, _) = app.build_plan_inputs();
+        let original = plan_app(&inputs[0], &[]);
+
+        let mut fresh_input = inputs[0].clone();
+        fresh_input.desired.get_mut("u2").unwrap().role = "owner".into();
+        let fresh = plan_app(&fresh_input, &[]);
+
+        app.sync_state = Some(SyncState::Revalidating(SyncPlan {
+            apps: vec![original],
+            errors: vec![],
+        }));
+        let generation = app.sync_generation;
+        app.handle_sync_plan_ready(
+            generation,
+            SyncPlan {
+                apps: vec![fresh],
+                errors: vec![],
+            },
+            true,
+        );
+
+        assert!(matches!(app.sync_state, Some(SyncState::Ready(_))));
+        assert!(app
+            .status_message
+            .as_ref()
+            .map(|(msg, _, _)| msg.contains("changed while you were reviewing"))
+            .unwrap_or(false));
     }
 
     #[test]

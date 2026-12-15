@@ -162,20 +162,56 @@ Type to filter, `j`/`k` to move, `Enter` to choose, `Esc` to cancel. Confirmatio
 - **External permissions are never modified.** Only permissions recorded in the local
   ledger are updated or deleted. If Connect has a lower role for a user than the local
   assignment wants, the sync plan reports a conflict and skips it.
-- **The owner permission is never touched.** Ownership transfer is out of scope.
+- **The content owner is never touched.** The owner is never added, updated, or removed by
+  the sync, even if an old ledger entry exists for them. Ownership transfer is out of scope.
 - **Managed permissions changed outside the tool are released, not overwritten.** If a
   managed permission's role changes in Connect, `posit-access` stops managing it instead of
   potentially downgrading someone.
+- **The plan is revalidated before applying.** Permissions are re-fetched and the plan is
+  recomputed immediately before any change. If Connect changed while you were reviewing, the
+  stale plan is not applied; the updated plan is shown instead.
 - **Adds and updates run before removals**, so applying a plan cannot create a transient
   access gap.
-- **Access type changes are explicit.** Changing to `all` warns that the content becomes
-  public; changing to `logged_in` warns that every signed-in user gets access.
+- **No automatic sync.** Nothing changes in Connect until `Ctrl+U`, a reviewed diff, and
+  `Enter`/`y`.
+- **Public access requires a typed confirmation.** Changing access to `all` requires typing
+  `public`; `logged_in` shows a warning before the normal confirmation.
 - **Inactive ACLs are flagged.** Content whose access type is not `acl` is clearly marked;
   permissions on it are stored but do not restrict access until the type changes.
 - **Server mismatch guard.** The access file records the server it belongs to. If the
   configured server changes, sync and access-type changes are blocked until the access file
   path is corrected.
 - **No emails.** Adding users through the permission API uses `send_email: false`.
+
+## Blast radius
+
+`posit-access` can add, update, and remove content permissions, and can change a content
+item's access type. It cannot delete content, users, or groups, and it cannot transfer
+ownership.
+
+The size of the blast radius depends almost entirely on the API key:
+
+- An **Administrator** key can manage every content item's ACL and access type. Use it only
+  when you actually need server-wide access.
+- A **Publisher** key is limited to content it owns or collaborates on.
+- A custom role with only `users:read`, `content:read`, `content:update-permissions`, and
+  `content:update` is preferable to an Administrator key for day-to-day use. Drop
+  `content:update` if you never need to change access type from this tool.
+
+Operational notes:
+
+- The API key is stored in plaintext in `~/.config/posit-access/config.toml` with mode `0600`
+  on Unix. Do not commit that file to a dotfiles repository. Use a dedicated key and rotate
+  it if it is exposed.
+- The access file is local state. Keep it on the machine that runs the tool and keep it
+  per-server. It is written atomically with mode `0600`.
+- The tool has no cross-process lock. Do not run two instances against the same access file
+  and server at the same time.
+- Do not edit `access.json` while the TUI is running; the in-memory state will overwrite
+  external edits on the next save.
+- There is still a small race between the final revalidation and the write request. If
+  another administrator changes the same permission in that window, Connect's last write
+  wins. Use the live ACL view (`p`) to inspect the result.
 
 ## Local state
 

@@ -294,11 +294,28 @@ fn render_confirm(f: &mut Frame, app: &App, area: Rect) {
         return;
     };
     let (title, mut lines) = confirm_content(app, action);
+    let requires_public_phrase = matches!(
+        action,
+        PendingAction::SetAccessType { new, .. } if new == "all"
+    );
+
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "  Enter/y: Confirm    Esc/n: Cancel",
-        app.palette.style_dim(),
-    )));
+    if requires_public_phrase {
+        lines.push(Line::from(Span::styled(
+            format!("  Type \"public\" to confirm: {}█", app.confirm_typed),
+            app.palette.style_error(),
+        )));
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "  Enter: Confirm (phrase must match)    Esc: Cancel",
+            app.palette.style_dim(),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "  Enter/y: Confirm    Esc/n: Cancel",
+            app.palette.style_dim(),
+        )));
+    }
 
     let height = (lines.len() as u16 + 2).min(area.height);
     let popup = centered(area, 88, height);
@@ -589,6 +606,22 @@ fn render_sync_modal(f: &mut Frame, app: &App, area: Rect, state: &SyncState) {
             ];
             f.render_widget(Paragraph::new(lines), inner);
         }
+        SyncState::Revalidating(_) => {
+            let popup = centered(area, 72, 7);
+            f.render_widget(Clear, popup);
+            let block = modal_block(app, " Sync Plan ".to_string());
+            let inner = block.inner(popup);
+            f.render_widget(block, popup);
+            let lines = vec![
+                Line::from(Span::styled(
+                    format!("  {} Revalidating the plan against Connect…", app.spinner()),
+                    app.palette.style_normal(),
+                )),
+                Line::from(""),
+                Line::from(Span::styled("  Esc: Cancel", app.palette.style_dim())),
+            ];
+            f.render_widget(Paragraph::new(lines), inner);
+        }
         SyncState::Ready(plan) => {
             let popup = centered(area, 96, (area.height.saturating_sub(2)).min(24));
             f.render_widget(Clear, popup);
@@ -722,7 +755,7 @@ fn render_sync_modal(f: &mut Frame, app: &App, area: Rect, state: &SyncState) {
 
             let can_apply = plan.has_changes();
             let footer = if can_apply {
-                " Enter/y: Apply    Esc/n: Cancel"
+                " Enter/y: Revalidate and apply    Esc/n: Cancel"
             } else {
                 " No safe changes to apply — Esc: Close"
             };
@@ -1000,13 +1033,18 @@ mod tests {
             old: "acl".into(),
             new: "all".into(),
         });
+        app.confirm_typed = "pub".into();
         let text = render_to_text(&mut app);
         assert!(text.contains("Change Access Type"), "{text}");
         assert!(
             text.contains("Anyone, including anonymous visitors"),
             "{text}"
         );
-        assert!(text.contains("Enter/y: Confirm"), "{text}");
+        assert!(text.contains("Type \"public\" to confirm: pub"), "{text}");
+        assert!(
+            text.contains("Enter: Confirm (phrase must match)"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -1058,10 +1096,15 @@ mod tests {
         assert!(text.contains("Sync Plan"), "{text}");
         assert!(text.contains("Contacting Connect"), "{text}");
 
+        app.sync_state = Some(SyncState::Revalidating(SyncPlan::default()));
+        let text = render_to_text(&mut app);
+        assert!(text.contains("Revalidating the plan"), "{text}");
+
         let input = PlanInput {
             content_guid: "c1".into(),
             content_label: "Sales Dashboard".into(),
             access_type: "acl".into(),
+            owner_guid: Some("u1".into()),
             desired: app.store.desired_permissions("c1"),
             managed: vec![],
             known_users: Some(app.user_labels.clone()),
@@ -1075,7 +1118,7 @@ mod tests {
         let text = render_to_text(&mut app);
         assert!(text.contains("Sync Plan"), "{text}");
         assert!(text.contains("add"), "{text}");
-        assert!(text.contains("Enter/y: Apply"), "{text}");
+        assert!(text.contains("Revalidate and apply"), "{text}");
 
         app.sync_state = Some(SyncState::Applying {
             plan: SyncPlan::default(),

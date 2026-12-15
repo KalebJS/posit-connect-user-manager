@@ -137,6 +137,9 @@ pub struct PlanInput {
     pub content_guid: String,
     pub content_label: String,
     pub access_type: String,
+    /// The Connect content owner. This principal is never updated or removed,
+    /// even if an old ledger entry exists for it.
+    pub owner_guid: Option<String>,
     pub desired: BTreeMap<String, DesiredPermission>,
     pub managed: Vec<ManagedPermission>,
     /// `Some` only when the Connect user list is loaded. Missing GUIDs are then
@@ -183,10 +186,23 @@ pub fn plan_app(input: &PlanInput, current: &[Permission]) -> AppPlan {
         .map(|m| (m.principal_guid.as_str(), m))
         .collect();
 
+    let owner_guid = input.owner_guid.as_deref();
     let mut handled_managed: HashSet<String> = HashSet::new();
 
     for (guid, desired) in &input.desired {
         let label = input.label(guid);
+
+        // The content owner has access by virtue of ownership. Never add,
+        // update, or remove a permission for them. If an old ledger entry
+        // exists, release it instead of touching the owner's ACL entry.
+        if owner_guid == Some(guid.as_str()) {
+            if let Some(managed) = managed_by_principal.get(guid.as_str()).copied() {
+                handled_managed.insert(managed.permission_id.clone());
+                plan.releases.push(managed.clone());
+            }
+            plan.in_sync += 1;
+            continue;
+        }
 
         if let Some(known) = &input.known_users {
             if !known.contains_key(guid) {
@@ -306,12 +322,20 @@ pub fn plan_app(input: &PlanInput, current: &[Permission]) -> AppPlan {
             continue;
         }
 
+        // Never remove the content owner's ACL entry, even if an old ledger
+        // entry claims it.
+        if owner_guid == Some(managed.principal_guid.as_str()) {
+            plan.releases.push(managed.clone());
+            continue;
+        }
+
         let current_permission = current_by_user
             .get(managed.principal_guid.as_str())
             .copied();
         let same_entry = current_permission
-            .and_then(|p| p.id.as_deref().map(|id| (p, id)))
-            .map(|(p, id)| id == managed.permission_id && p.role == managed.role)
+            .map(|p| {
+                p.id.as_deref() == Some(managed.permission_id.as_str()) && p.role == managed.role
+            })
             .unwrap_or(false);
 
         if same_entry {
@@ -383,6 +407,7 @@ mod tests {
             content_guid: "c1".into(),
             content_label: "Sales Dashboard".into(),
             access_type: "acl".into(),
+            owner_guid: None,
             desired,
             managed: Vec::new(),
             known_users: None,
@@ -604,10 +629,43 @@ mod tests {
     }
 
     #[test]
-    fn owner_permission_is_never_removed() {
+    fn external_owner_permission_is_never_removed() {
         let input = input(BTreeMap::new());
         let plan = plan_app(&input, &[permission("owner-1", "owner-guid", "owner")]);
         assert!(plan.removes.is_empty());
         assert!(plan.releases.is_empty());
+    }
+
+    #[test]
+    fn content_owner_desired_never_gets_a_managed_permission() {
+        let mut input = input(desired("owner-guid", "viewer"));
+        input.owner_guid = Some("owner-guid".into());
+        input.managed = vec![managed("1", "owner-guid", "owner")];
+        let plan = plan_app(&input, &[permission("1", "owner-guid", "owner")]);
+        assert!(plan.adds.is_empty());
+        assert!(plan.updates.is_empty());
+        assert!(plan.removes.is_empty());
+        assert_eq!(plan.releases.len(), 1);
+        assert_eq!(plan.in_sync, 1);
+    }
+
+    #[test]
+    fn content_owner_ledger_entry_is_released_not_deleted() {
+        let mut input = input(BTreeMap::new());
+        input.owner_guid = Some("owner-guid".into());
+        input.managed = vec![managed("1", "owner-guid", "owner")];
+        let plan = plan_app(&input, &[permission("1", "owner-guid", "owner")]);
+        assert!(plan.removes.is_empty());
+        assert_eq!(plan.releases.len(), 1);
+        assert_eq!(plan.releases[0].permission_id, "1");
+    }
+
+    #[test]
+    fn owner_guid_does_not_protect_other_collaborators() {
+        let mut input = input(BTreeMap::new());
+        input.owner_guid = Some("owner-guid".into());
+        input.managed = vec![managed("1", "collaborator-guid", "owner")];
+        let plan = plan_app(&input, &[permission("1", "collaborator-guid", "owner")]);
+        assert_eq!(plan.removes.len(), 1);
     }
 }

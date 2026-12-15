@@ -19,6 +19,7 @@ pub fn render(f: &mut Frame, app: &App, area: Rect) {
         let mut spans = Vec::new();
         let busy = app.pending_fetches > 0
             || matches!(app.sync_state, Some(SyncState::Planning))
+            || matches!(app.sync_state, Some(SyncState::Revalidating(_)))
             || matches!(app.sync_state, Some(SyncState::Applying { .. }));
         if busy {
             spans.push(Span::styled(

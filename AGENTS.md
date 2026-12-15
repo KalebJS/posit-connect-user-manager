@@ -46,7 +46,8 @@ scripts/mock_connect.py  in-memory Connect API for development
 These are the most important things not to break:
 
 1. Never update or delete an external (unmanaged) permission.
-2. Never touch an owner permission.
+2. Never add, update, or delete a permission for the content owner (`owner_guid`), even if an
+   old ledger entry exists for them.
 3. If a managed permission was changed outside the tool, stop managing it rather than
    overwriting the change.
 4. Apply adds and updates before removals.
@@ -54,6 +55,9 @@ These are the most important things not to break:
    ledger.
 6. Report conflicts instead of guessing.
 7. The access file records its server URL; block sync on a mismatch.
+8. Before applying, re-fetch permissions and recompute the plan. Never apply a stale plan;
+   if the plan changed, return to the review modal.
+9. Changing access type to `all` requires typing `public` before it can be confirmed.
 
 ### API endpoints
 
