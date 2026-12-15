@@ -64,7 +64,7 @@ cargo install --git https://github.com/KalebJS/posit-connect-user-manager
    - **Server URL** — e.g. `https://connect.example.com`
    - **API Key** — a key for the user whose access you want to manage
    - **Access File Path** — defaults to `~/.config/posit-access/access.json`
-4. Press `Ctrl+P` to load users and applications.
+4. Users and applications load automatically on startup; press `Ctrl+P` to refresh.
 5. Create a group on the **Groups** page (`n`), add members (`a`).
 6. On **Applications**, select an app and press `a` to assign a user or local group.
 7. Press `Ctrl+U` to review and apply the pending changes.

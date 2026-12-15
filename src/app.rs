@@ -356,7 +356,7 @@ impl App {
         } else {
             Page::Users
         };
-        app.check_auto_refresh();
+        app.load_on_startup();
         Ok(app)
     }
 
@@ -496,7 +496,7 @@ impl App {
     // Refresh
     // -----------------------------------------------------------------
 
-    pub fn check_auto_refresh(&mut self) {
+    pub fn load_on_startup(&mut self) {
         if let Some((stored, configured)) = &self.server_mismatch {
             self.set_status(
                 format!(
@@ -510,20 +510,7 @@ impl App {
         if !self.config.is_configured() {
             return;
         }
-        let stale = match &self.config.last_refresh {
-            None => true,
-            Some(ts) => chrono::DateTime::parse_from_rfc3339(ts)
-                .map(|dt| {
-                    Utc::now()
-                        .signed_duration_since(dt.with_timezone(&Utc))
-                        .num_hours()
-                        >= 24
-                })
-                .unwrap_or(true),
-        };
-        if stale {
-            self.trigger_refresh();
-        }
+        self.trigger_refresh();
     }
 
     pub fn trigger_refresh(&mut self) {
@@ -4023,6 +4010,23 @@ mod tests {
         app.handle_sync_apply_finished();
         assert!(app.sync_state.is_none());
         assert!(!app.store.is_dirty("c1"));
+    }
+
+    #[tokio::test]
+    async fn startup_always_refreshes_when_configured() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config {
+            server_url: "http://127.0.0.1:9".into(),
+            api_key: "key".into(),
+            last_refresh: Some(Utc::now().to_rfc3339()),
+            ..config_with_temp_access(&dir)
+        };
+        let mut app = App::with_state(config, LocalStore::default(), vec![], vec![]);
+        app.config_path = dir.path().join("config.toml");
+        app.load_on_startup();
+        assert!(matches!(app.users_load, LoadState::Loading));
+        assert!(matches!(app.apps_load, LoadState::Loading));
+        assert_eq!(app.pending_fetches, 2);
     }
 
     #[test]

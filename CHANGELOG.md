@@ -1,3 +1,13 @@
+## 0.3.0 (2026-12-15)
+
+### Feat
+
+- **ui**: surface owner and contributor applications
+
+### Fix
+
+- **ui**: allow typing hjkl in picker filters
+
 ## 0.2.0 (2026-12-15)
 
 ### Feat
