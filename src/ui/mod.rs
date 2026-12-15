@@ -525,7 +525,10 @@ fn render_permissions_popup(f: &mut Frame, app: &App, area: Rect) {
                     format!("  {:<9} {:<6} ", permission.role, permission.principal_type),
                     role_style,
                 ),
-                Span::styled(format!("{:<44} ", label), app.palette.style_normal()),
+                Span::styled(
+                    format!("{:<44} ", truncate(&label, 44)),
+                    app.palette.style_normal(),
+                ),
                 Span::styled(
                     source,
                     if source == "managed" {
