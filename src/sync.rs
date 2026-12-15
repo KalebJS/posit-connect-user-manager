@@ -215,7 +215,7 @@ pub fn plan_app(input: &PlanInput, current: &[Permission]) -> AppPlan {
         match current_permission {
             Some(current_permission) => {
                 let managed_matches_current = managed
-                    .and_then(|m| current_permission.id.as_deref().map(|id| (m, id)))
+                    .zip(current_permission.id.as_deref())
                     .map(|(m, id)| m.permission_id == id)
                     .unwrap_or(false);
 

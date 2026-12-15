@@ -265,7 +265,7 @@ impl LocalStore {
             .iter()
             .filter(|g| g.members.iter().any(|m| m == user_guid))
             .collect();
-        groups.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        groups.sort_by_key(|a| a.name.to_lowercase());
         groups
     }
 

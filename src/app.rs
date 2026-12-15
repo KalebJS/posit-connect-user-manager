@@ -1033,7 +1033,7 @@ impl App {
                 existing_role: None,
             })
             .collect();
-        candidates.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        candidates.sort_by_key(|a| a.label.to_lowercase());
 
         if candidates.is_empty() {
             self.set_status(
@@ -1086,7 +1086,7 @@ impl App {
                 existing_role: None,
             })
             .collect();
-        candidates.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        candidates.sort_by_key(|a| a.label.to_lowercase());
 
         if candidates.is_empty() {
             self.set_status(
@@ -1138,7 +1138,7 @@ impl App {
                 }
             })
             .collect();
-        groups.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        groups.sort_by_key(|a| a.label.to_lowercase());
 
         let mut users: Vec<PickerItem> = self
             .users
@@ -1170,7 +1170,7 @@ impl App {
                 }
             })
             .collect();
-        users.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        users.sort_by_key(|a| a.label.to_lowercase());
 
         let mut candidates = groups;
         candidates.extend(users);
