@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="440" viewBox="0 0 1600 440" role="img" aria-label="posit-access — Terminal UI for Posit Connect users, local groups, and content access">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12161e"/>
+      <stop offset="0.5" stop-color="#1b202c"/>
+      <stop offset="1" stop-color="#262c3b"/>
+    </linearGradient>
+    <radialGradient id="goldGlow" cx="0" cy="1" r="0.8">
+      <stop offset="0" stop-color="#e5c07b" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#e5c07b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blueGlow" cx="1" cy="0" r="0.75">
+      <stop offset="0" stop-color="#61afef" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#61afef" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#303644"/>
+      <stop offset="1" stop-color="#1d212a"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0cf98"/>
+      <stop offset="1" stop-color="#d19a66"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e5c07b"/>
+      <stop offset="0.55" stop-color="#61afef"/>
+      <stop offset="1" stop-color="#98c379"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity="0.045"/>
+    </pattern>
+    <clipPath id="cardClip">
+      <rect x="1132" y="72" width="392" height="296" rx="20"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1600" height="440" fill="url(#bg)"/>
+  <rect width="1600" height="440" fill="url(#dots)"/>
+  <rect width="1600" height="440" fill="url(#goldGlow)"/>
+  <rect width="1600" height="440" fill="url(#blueGlow)"/>
+
+  <!-- Logo mark -->
+  <g transform="translate(76, 136)">
+    <rect x="0" y="0" width="168" height="168" rx="38" fill="url(#tile)"/>
+    <rect x="0" y="0" width="168" height="168" rx="38" fill="none" stroke="#3c4454" stroke-width="2.5"/>
+    <rect x="10" y="10" width="148" height="148" rx="30" fill="none" stroke="url(#edge)" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M47 51 L79 84 L47 117" fill="none" stroke="#e5c07b" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="90" y="102" width="46" height="13" rx="6.5" fill="#61afef"/>
+    <circle cx="132" cy="51" r="6.5" fill="#98c379"/>
+  </g>
+
+  <!-- Wordmark and tagline -->
+  <text x="286" y="198" font-family="Fira Code, monospace" font-size="78" font-weight="700" letter-spacing="-2">
+    <tspan fill="#f2f4f8">posit</tspan><tspan fill="#e5c07b">-access</tspan>
+  </text>
+  <g font-family="SN Pro, Helvetica Neue, Arial, sans-serif" font-size="26" fill="#a9b2c4">
+    <text x="290" y="250">A terminal UI for Posit Connect users,</text>
+    <text x="290" y="284">local groups, and content access.</text>
+  </g>
+
+  <!-- Feature chips -->
+  <g font-family="SN Pro, Helvetica Neue, Arial, sans-serif" font-size="19" font-weight="600">
+    <g transform="translate(290, 316)">
+      <rect width="106" height="44" rx="22" fill="#242a36" stroke="#3a4252"/>
+      <circle cx="22" cy="22" r="5" fill="#61afef"/>
+      <text x="36" y="29" fill="#d7dce5">Users</text>
+    </g>
+    <g transform="translate(408, 316)">
+      <rect width="178" height="44" rx="22" fill="#242a36" stroke="#3a4252"/>
+      <circle cx="22" cy="22" r="5" fill="#98c379"/>
+      <text x="36" y="29" fill="#d7dce5">Local groups</text>
+    </g>
+    <g transform="translate(598, 316)">
+      <rect width="172" height="44" rx="22" fill="#242a36" stroke="#3a4252"/>
+      <circle cx="22" cy="22" r="5" fill="#e5c07b"/>
+      <text x="36" y="29" fill="#d7dce5">Applications</text>
+    </g>
+    <g transform="translate(782, 316)">
+      <rect width="140" height="44" rx="22" fill="#242a36" stroke="#3a4252"/>
+      <circle cx="22" cy="22" r="5" fill="#d19a66"/>
+      <text x="36" y="29" fill="#d7dce5">Safe sync</text>
+    </g>
+    <g transform="translate(934, 316)">
+      <rect width="130" height="44" rx="22" fill="#242a36" stroke="#3a4252"/>
+      <circle cx="22" cy="22" r="5" fill="#c678dd"/>
+      <text x="36" y="29" fill="#d7dce5">Live ACL</text>
+    </g>
+  </g>
+
+  <!-- Decorative terminal card -->
+  <g filter="url(#shadow)">
+    <rect x="1132" y="72" width="392" height="296" rx="20" fill="#282c34"/>
+    <g clip-path="url(#cardClip)">
+      <rect x="1132" y="72" width="392" height="54" fill="#21252e"/>
+      <line x1="1132" y1="126" x2="1524" y2="126" stroke="#3a404d" stroke-width="1.5"/>
+      <circle cx="1162" cy="99" r="7" fill="#ff5f56"/>
+      <circle cx="1187" cy="99" r="7" fill="#ffbd2e"/>
+      <circle cx="1212" cy="99" r="7" fill="#27c93f"/>
+      <text x="1328" y="105" text-anchor="middle" font-family="Fira Code, monospace" font-size="16" fill="#8b93a3">posit-access</text>
+      <rect x="1152" y="142" width="352" height="34" rx="8" fill="#e5c07b" fill-opacity="0.12"/>
+      <g font-family="Fira Code, monospace" font-size="18">
+        <text x="1166" y="166" fill="#e5c07b" font-weight="700">POSIT ACCESS</text>
+        <text x="1166" y="205" fill="#e5c07b">▾</text>
+        <text x="1188" y="205" fill="#d7dce5">Sales Dashboard</text>
+        <text x="1444" y="205" fill="#98c379">[acl]</text>
+        <text x="1188" y="237" fill="#61afef">viewer</text>
+        <text x="1290" y="237" fill="#abb2bf">#Data Science</text>
+        <text x="1188" y="269" fill="#e5c07b">owner</text>
+        <text x="1290" y="269" fill="#abb2bf">@heidi</text>
+        <text x="1166" y="318" fill="#d19a66">[4 pending]</text>
+        <text x="1320" y="318" fill="#5c6370">Ctrl+U:Sync</text>
+      </g>
+    </g>
+    <rect x="1132" y="72" width="392" height="296" rx="20" fill="none" stroke="#3d4554" stroke-width="1.5"/>
+  </g>
+
+  <rect x="0" y="436" width="1600" height="4" fill="url(#accentLine)"/>
+</svg>

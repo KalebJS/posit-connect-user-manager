@@ -1,3 +1,14 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="posit-access — terminal UI for Posit Connect users, local groups, and content access" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e5c07b?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/rust-1.88%2B-d19a66?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.88+">
+  <img src="https://img.shields.io/badge/Posit-Connect-61afef?style=flat-square" alt="Posit Connect">
+  <img src="https://img.shields.io/badge/interface-terminal-98c379?style=flat-square" alt="Terminal UI">
+</p>
+
 # posit-access
 
 A terminal UI for managing **Posit Connect** users, local groups, and content access.
@@ -6,9 +17,11 @@ The Connect dashboard is fine for one-off sharing. This tool is for managing acc
 bulk: define groups of users locally, assign those groups (or individual users) to
 applications, review a safe diff, and apply it.
 
-![Rust](https://img.shields.io/badge/rust-1.88%2B-orange)
+<p align="center">
+  <img src="docs/screenshots/applications.png" alt="Applications view showing owner/contributor apps, expanded local group and user assignments, access types, and pending changes" width="100%">
+</p>
 
-<!-- screenshot -->
+<p align="center"><em>Applications: local group and user assignments, access types, and pending changes at a glance.</em></p>
 
 ## What it does
 
@@ -25,6 +38,47 @@ applications, review a safe diff, and apply it.
   marks them as managed by this tool or external
 - **Access type changes** — switch content between specific users/groups, all signed-in
   users, and public access with clear warnings
+
+## Screenshots
+
+### Sync plan
+
+Review adds, updates, removals, and conflicts before anything changes in Connect.
+
+<p align="center">
+  <img src="docs/screenshots/sync-plan.png" alt="Sync plan showing 8 adds, 1 update, 1 removal, a conflict left untouched, and an inactive ACL warning" width="100%">
+</p>
+
+### Live ACL
+
+Inspect the permissions that actually exist on Connect and see which ones are managed by
+this tool versus external.
+
+<p align="center">
+  <img src="docs/screenshots/live-acl.png" alt="Live ACL popup for Sales Dashboard marking owner and external permissions plus one managed permission" width="100%">
+</p>
+
+### Users and local groups
+
+Browse Connect users with their local group memberships, and manage local groups and their
+members.
+
+<p align="center">
+  <img src="docs/screenshots/users.png" alt="Users view with local group memberships expanded" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/groups.png" alt="Groups view with local groups and members expanded" width="100%">
+</p>
+
+### Access types
+
+Switch content between specific users/groups, all signed-in users, and public access with
+clear warnings.
+
+<p align="center">
+  <img src="docs/screenshots/access-type.png" alt="Access type picker for Sales Dashboard showing acl, logged_in, and all options" width="100%">
+</p>
 
 ## How local groups work
 
@@ -270,6 +324,18 @@ Inspect the server state:
 curl http://127.0.0.1:8765/debug | python3 -m json.tool
 ```
 
+### README screenshots
+
+The screenshots in `docs/screenshots/` are captured against the mock server with
+`scripts/capture_screenshots.py` (requires `tmux`, `rsvg-convert`, and Fira Code):
+
+```bash
+python3 scripts/capture_screenshots.py
+```
+
+The script uses a temporary HOME and never reads or writes your real
+`~/.config/posit-access/` state.
+
 ## Limitations
 
 - Native Posit Connect groups are ignored. Local groups are expanded to individual user
@@ -281,3 +347,7 @@ curl http://127.0.0.1:8765/debug | python3 -m json.tool
 - Bulk multi-select is not implemented; assignments and memberships are edited one at a time.
 - Environment (execution environment) permissions are separate from content permissions and
   are not managed here.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
